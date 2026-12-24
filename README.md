@@ -1,82 +1,88 @@
 # xetaj
 
-xetaj handles rate fix for measured quantities with no configuration and no third-party packages.
+Small Python command for healthcheck lint across Dockerfiles, written so the output can be committed and diffed.
 
-xetaj - rate fix for measured quantities, in TypeScript
+xetaj - healthcheck lint for Dockerfiles, in Python
 
+## More docs
 
-## Documentation
-
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about rate fix
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/gomyx/xetaj/releases) and [wiki](https://github.com/gomyx/xetaj/wiki)
-
-## Motivation
-
-Background. US customary and imperial gallons differ by about 20 percent. On top of that, the abbreviation m can mean metre or minute depending on context.
-
-## Running it
-
-```sh
-npx xetaj sample.units
-```
-
-From code:
-
-```ts
-import { run } from "./index";
-
-process.exitCode = run(["--write", "sample.units"]);
-```
-
-Exit codes: 0 clean, 1 findings, 2 unreadable input.
-
-## What it catches
-
-- Fahrenheit-Celsius conversion has an offset, so ratios do not survive it.
-- Floating-point rounding makes repeated unit conversion drift.
-- KB means 1000 bytes and KiB means 1024, and tools mix them freely.
+- [Usage](./USAGE.md)
+- [Design](./DESIGN.md)
+- [Releases](https://github.com/gomyx/xetaj/releases)
+- [Wiki](https://github.com/gomyx/xetaj/wiki)
 
 ## Getting it
 
 ```sh
-npm install github:gomyx/xetaj
+pip install git+https://github.com/gomyx/xetaj
 ```
 
-Single file, standard library only. Works on Node 20 or newer.
+Single file, standard library only. Works on Python 3.10 or newer.
+
+## Running it
+
+```sh
+python -m xetaj sample.docker
+```
+
+From code:
+
+```python
+from main import run
+
+code = run(["--fail-fast", "sample.docker"])
+raise SystemExit(code)
+```
+
+Exit codes: 0 clean, 1 findings, 2 unreadable input.
 
 ## Flags
 
 | Option | Effect |
 |---|---|
 | `--fail-fast` | stop at the first finding |
-| `--format ndjson` | one JSON object per finding |
-| `--limit N` | inspect at most N quantitys |
 | `--silent` | suppress output; rely on the exit code |
+| `--limit N` | inspect at most N instructions |
 
-## Known gaps
+## Motivation
 
-Speed is secondary to correct, repeatable results.
+The short version: shell-form CMD runs under /bin/sh -c and does not receive signals directly. Also, each RUN line creates a layer, so cleanup in a later line does not shrink the image.
+
+## What it catches
+
+- The latest tag is mutable and breaks reproducible builds.
+- A .dockerignore file controls what reaches the build context.
+- ADD auto-extracts local tar archives while COPY does not.
+- Build arguments declared before FROM are only visible to FROM lines.
+
+## Questions
+
+**Why one file?**
+So it can be vendored into a repo and reviewed in a few minutes.
+
+**Does it work in pipelines?**
+That is the main use. Check the exit code, or parse the ndjson.
+
 
 ## Helping out
 
-If it mis-reports something, attach the input; that is all I need.
+Patches with a fixture are easy to merge.
 
-## Notes on measured quantities
+## Notes on Dockerfiles
 
-US customary and imperial gallons differ by about 20 percent. The abbreviation m can mean metre or minute depending on context. Fahrenheit-Celsius conversion has an offset, so ratios do not survive it. Floating-point rounding makes repeated unit conversion drift. KB means 1000 bytes and KiB means 1024, and tools mix them freely. Dimensionless ratios still need a stated base to compare.
+Shell-form CMD runs under /bin/sh -c and does not receive signals directly. Each RUN line creates a layer, so cleanup in a later line does not shrink the image. The latest tag is mutable and breaks reproducible builds. A .dockerignore file controls what reaches the build context. ADD auto-extracts local tar archives while COPY does not. Build arguments declared before FROM are only visible to FROM lines.
 
 ## Sample output
 
 ```
-xetaj [note] quantity #1: US customary and imperial gallons differ by about 20 percent
-xetaj [note] quantity #2: the abbreviation m can mean metre or minute depending on con
-xetaj [note] quantity #3: Fahrenheit-Celsius conversion has an offset, so ratios do no
-xetaj [pass] quantity #4: floating-point rounding makes repeated unit conversion drift
-xetaj [note] quantity #5: kB means 1000 bytes and KiB means 1024, and tools mix them f
+xetaj [note] instruction #1: shell-form CMD runs under /bin/sh -c and does not receive si
+xetaj [note] instruction #2: each RUN line creates a layer, so cleanup in a later line do
+xetaj [pass] instruction #3: the latest tag is mutable and breaks reproducible builds
+xetaj [note] instruction #4: a .dockerignore file controls what reaches the build context
+xetaj [pass] instruction #5: ADD auto-extracts local tar archives while COPY does not
+xetaj [pass] instruction #6: build arguments declared before FROM are only visible to FRO
+xetaj [repair] instruction #7: shell-form CMD runs under /bin/sh -c and does not receive si
+xetaj [note] instruction #8: each RUN line creates a layer, so cleanup in a later line do
 ```
 
 ## Tests
@@ -85,12 +91,8 @@ Each rule has a fixture under tests/ and an expected report; the runner diffs th
 
 ## Choices made
 
-Flags only, no config file. Ambiguity is reported, never guessed. Strict by default, with flags to loosen.
+Flags only, no config file. Output is ordered and reproducible. Ambiguity is reported, never guessed.
 
 ## History
 
-- v0.1.0: initial tagged release.
-
-## Scope
-
-xetaj only handles rate fix for measured quantities. Anything outside that, such as converting formats or fixing unrelated problems, is left to other tools so the output stays small and predictable.
+- main: work in progress.
